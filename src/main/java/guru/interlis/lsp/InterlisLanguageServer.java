@@ -119,7 +119,7 @@ public final class InterlisLanguageServer implements InterlisLanguageServerApi, 
         var interlis=new java.util.LinkedHashMap<String,Object>(java.util.Map.of("protocolVersion",1,"sourceContent",true,"compile",true,"diagram",true,"diagramProtocolVersion",1,"diagramDocumentVersion","1.0","serverInstanceId",textDocuments.serverInstanceId(),"semanticEditing",false,"diagramSelection",true,"documentation",true));
         interlis.put("editorAssist",editorAssist);capabilities.setExperimental(java.util.Map.of("interlis",interlis));
         var result=new InitializeResult(capabilities);
-        result.setServerInfo(new org.eclipse.lsp4j.ServerInfo("interlis-java",guru.interlis.model.VersionManifest.current().toolVersion()));
+        result.setServerInfo(new org.eclipse.lsp4j.ServerInfo(ServerVersion.NAME, ServerVersion.VERSION));
         return LspFutures.map(workspaceService.initializeProject(folders),ignored -> { ready=true; return result; },textDocuments::operation);
     }
 

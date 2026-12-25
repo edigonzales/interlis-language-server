@@ -11,11 +11,15 @@ public final class Main {
     }
 
     /**
-     * Executes {@code main}.
+     * Runs the stdio server. A standalone {@code --version} prints its build identity and exits.
      *
      * @param args the {@code args} argument
      */
     public static void main(String[] args) {
+        if (args.length == 1 && "--version".equals(args[0])) {
+            System.out.println(ServerVersion.NAME + " " + ServerVersion.VERSION);
+            return;
+        }
         InterlisLanguageServer server = new InterlisLanguageServer(
                 Workspaces.create(CompilerEngines.create(), WorkspaceConfiguration.defaults()));
         server.processExit(System::exit);

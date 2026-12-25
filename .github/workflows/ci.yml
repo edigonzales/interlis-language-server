@@ -1,0 +1,92 @@
+name: Language Server CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lsp-${{ github.event_name }}-${{ github.ref }}
+  queue: max
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Test the server and installed distribution
+        shell: bash
+        run: ./gradlew --refresh-dependencies check packageTest
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: interlis-language-server
+          if-no-files-found: error
+          compression-level: 0
+          path: build/distributions/*.zip
+
+  publish:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: jvm-snapshots
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - uses: actions/download-artifact@v8
+        with:
+          name: interlis-language-server
+          path: build/distributions
+      - name: Publish the tested ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORG_GRADLE_PROJECT_sogeoUsername: ${{ secrets.SOGEO_MAVEN_USERNAME }}
+          ORG_GRADLE_PROJECT_sogeoPassword: ${{ secrets.SOGEO_MAVEN_PASSWORD }}
+          ORG_GRADLE_PROJECT_sogeoMirrorUsername: ${{ secrets.SOGEO_MAVEN_MIRROR_USERNAME }}
+          ORG_GRADLE_PROJECT_sogeoMirrorPassword: ${{ secrets.SOGEO_MAVEN_MIRROR_PASSWORD }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          ./gradlew -PtestedDistribution publishLspSnapshotPublicationToSogeoRepository
+      - name: Compare public snapshot with the tested ZIP
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.request import urlopen
+          import xml.etree.ElementTree as ET
+          name = 'interlis-lsp-distribution'
+          archive, = Path('build/distributions').glob('*.zip')
+          version = archive.stem.removeprefix(name + '-')
+          base = f'https://jars.sogeo.services/snapshots/guru/interlis/{name}/{version}/'
+          metadata = ET.parse(urlopen(base + 'maven-metadata.xml', timeout=30))
+          snapshot, = metadata.findall(".//snapshotVersion[extension='zip']/value")
+          with urlopen(f'{base}{name}-{snapshot.text}.zip', timeout=60) as response:
+              if response.read() != archive.read_bytes():
+                  raise SystemExit('Downloaded snapshot differs from the tested ZIP')
+          print(snapshot.text)
+          PY

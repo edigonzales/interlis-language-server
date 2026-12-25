@@ -1,0 +1,156 @@
+plugins {
+    id 'application'
+    id 'java-library'
+    id 'maven-publish'
+    id 'org.gradlex.java-module-testing' version '1.8.1'
+    id 'org.gradlex.extra-java-module-info' version '1.14.2'
+}
+
+apply from: 'gradle/java-conventions.gradle'
+
+application {
+    mainModule = 'guru.interlis.lsp'
+    mainClass = 'guru.interlis.lsp.Main'
+}
+
+configurations {
+    diagramContracts {
+        canBeConsumed = false
+        transitive = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+        }
+    }
+}
+
+dependencies {
+    api "guru.interlis:interlis-workspace:$interlisVersion"
+    implementation "guru.interlis:interlis-repository:$interlisVersion"
+    api "guru.interlis:interlis-compiler:$interlisVersion"
+    api "guru.interlis:interlis-projection:$interlisVersion"
+    api "guru.interlis:interlis-model:$interlisVersion"
+    diagramContracts "guru.interlis:interlis-projection:$interlisVersion"
+    api 'org.eclipse.lsp4j:org.eclipse.lsp4j:0.23.1'
+    api 'com.google.code.gson:gson:2.14.0'
+    implementation 'org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc:0.23.1'
+}
+
+testing.suites.test.useJUnitJupiter(libs.versions.junit.get())
+javaModuleTesting.whitebox(testing.suites.test) {
+    requires.add('org.junit.jupiter.api')
+    requires.add('jdk.httpserver')
+}
+
+extraJavaModuleInfo {
+    failOnMissingModuleInfo = false
+    automaticModule('org.eclipse.lsp4j:org.eclipse.lsp4j', 'org.eclipse.lsp4j')
+    automaticModule('org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc', 'org.eclipse.lsp4j.jsonrpc')
+}
+
+def revision = providers.exec {
+    commandLine 'git', 'rev-parse', '--verify', 'HEAD'
+    ignoreExitValue = true
+}.standardOutput.asText.map { it.trim() ?: 'unknown' }
+
+tasks.named('processResources') {
+    inputs.property('revision', revision)
+    inputs.property('serverVersion', version)
+    filesMatching('guru/interlis/lsp/version.txt') {
+        expand(serverVersion: inputs.properties.serverVersion, revision: inputs.properties.revision)
+    }
+}
+
+tasks.named('test') {
+    def modulePath = files(tasks.named('jar'), configurations.runtimeClasspath)
+    inputs.files(modulePath).withNormalizer(ClasspathNormalizer)
+    inputs.dir('testdata/models').withPathSensitivity(PathSensitivity.RELATIVE)
+    doFirst { systemProperty 'interlis.test.modulepath', modulePath.asPath }
+}
+
+def contracts = configurations.diagramContracts
+distributions.main.contents {
+    from 'LICENSE'
+    into('licenses') {
+        from 'packaging/licenses'
+        from 'packaging/lsp'
+    }
+    into('types') { from 'src/main/typescript/editor-protocol.ts' }
+    from(contracts.elements.map { files -> zipTree(files.iterator().next().asFile) }) {
+        include 'guru/interlis/projection/diagram-document.ts'
+        include 'guru/interlis/projection/diagram-*-1.0.schema.json'
+        eachFile { path = path.replace('guru/interlis/projection/', name.endsWith('.ts') ? 'types/' : 'schemas/') }
+        includeEmptyDirs = false
+    }
+}
+
+tasks.named('distTar') { enabled = false }
+def distributionZip = tasks.named('distZip', Zip) {
+    archiveFileName = "interlis-lsp-distribution-${project.version}.zip"
+    eachFile { path = path.replaceFirst('^[^/]+/', 'interlis-lsp/') }
+    includeEmptyDirs = false
+}
+
+tasks.named('startScripts') {
+    def template = file('packaging/windows/interlis-lsp.bat')
+    inputs.file template
+    windowsStartScriptGenerator = { details, writer ->
+        writer.write(template.getText('UTF-8'))
+    } as org.gradle.jvm.application.scripts.ScriptGenerator
+}
+
+def unpack = tasks.register('unpackDistribution', Sync) {
+    from(distributionZip.flatMap { it.archiveFile }.map { zipTree(it) })
+    into layout.buildDirectory.dir('tested LSP ä')
+}
+
+tasks.register('packageTest', Exec) {
+    group = 'verification'
+    description = 'Check the extracted ZIP and exercise the installed stdio server.'
+    dependsOn unpack
+    timeout = java.time.Duration.ofMinutes(2)
+    def node = providers.gradleProperty('nodeExecutable').orElse(providers.environmentVariable('INTERLIS_NODE')).orElse('node')
+    commandLine node.get(), 'tools/verification/lsp-lifecycle.cjs',
+            layout.buildDirectory.dir('tested LSP ä/interlis-lsp').get().asFile, project.version, revision.get()
+}
+
+def testRepository = providers.gradleProperty('lspTestRepository')
+publishing {
+    publications {
+        lspSnapshot(MavenPublication) {
+            artifactId = 'interlis-lsp-distribution'
+            if (providers.gradleProperty('testedDistribution').isPresent()) {
+                artifact layout.buildDirectory.file("distributions/interlis-lsp-distribution-${project.version}.zip").get().asFile
+            } else {
+                artifact distributionZip
+            }
+            pom.packaging = 'zip'
+        }
+    }
+    repositories {
+        if (testRepository.isPresent()) {
+            maven {
+                name = 'lspTest'
+                url = file(testRepository.get()).toURI()
+            }
+        } else {
+            maven {
+                name = 'sogeo'
+                url = uri('https://jars.sogeo.services/snapshots/')
+                credentials(PasswordCredentials)
+                authentication { basic(BasicAuthentication) }
+            }
+        }
+    }
+}
+
+if (!testRepository.isPresent()) {
+    def snapshot = version.toString().endsWith('-SNAPSHOT')
+    tasks.named('publishLspSnapshotPublicationToSogeoRepository') {
+        doFirst {
+            if (!snapshot || System.getenv('GITHUB_EVENT_NAME') != 'push' || System.getenv('GITHUB_REF') != 'refs/heads/main') {
+                throw new GradleException('Publish snapshots from the main push workflow only.')
+            }
+        }
+    }
+}
