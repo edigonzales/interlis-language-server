@@ -5,7 +5,7 @@ Das Projekt verwendet den Gradle-Wrapper mit JDK 25. Node.js ab 22 muss für `pa
 ```sh
 ./gradlew --refresh-dependencies check packageTest
 ./gradlew test --tests '*DiagramProtocolTest'
-./gradlew --include-build ../interlis-java check packageTest
+./gradlew --include-build ../interlis-compiler check packageTest
 ```
 
 `check` führt die JUnit-Tests im Java-Modul aus. `packageTest` entpackt das echte ZIP und prüft beide Startskripte, Lizenzdateien, Protokollverträge, Versionsausgabe und den nativen stdio-Start bis zum Shutdown. Der letzte Aufruf ersetzt die Compiler-Snapshots durch ein lokales Gradle Composite Build. Für einen normalen Checkout genügt das öffentliche [Snapshot-Repository](https://jars.sogeo.services/snapshots/). `interlisVersion` wählt die SDK-Version, `version` die eigene Version in `gradle.properties`.

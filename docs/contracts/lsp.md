@@ -1,6 +1,6 @@
 # Serverprotokoll
 
-Siehe auch den [Workspace-Vertrag](https://github.com/edigonzales/interlis-java/blob/main/docs/contracts/workspace-and-lsp.md) und die [Anleitung](../usage/lsp.md).
+Siehe auch den [Workspace-Vertrag](https://github.com/edigonzales/interlis-compiler/blob/main/docs/contracts/workspace-and-lsp.md) und die [Anleitung](../usage/lsp.md).
 
 ## LSP-Adapter
 

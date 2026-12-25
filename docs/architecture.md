@@ -1,6 +1,6 @@
 # Architektur
 
-`guru.interlis.lsp` ist der JVM-Adapter zwischen LSP4J und der öffentlichen [Compiler- und Workspace-API](https://github.com/edigonzales/interlis-java). Der Import stammt aus [88c5f15](https://github.com/edigonzales/interlis-java/commit/88c5f15eae76416f02c3bbed8cf46cb2cba97c3f). Der erste lokale Commit nennt die ursprünglichen Pfade.
+`guru.interlis.lsp` ist der JVM-Adapter zwischen LSP4J und der öffentlichen [Compiler- und Workspace-API](https://github.com/edigonzales/interlis-compiler). Der Import stammt aus [88c5f15](https://github.com/edigonzales/interlis-compiler/commit/88c5f15eae76416f02c3bbed8cf46cb2cba97c3f). Der erste lokale Commit nennt die ursprünglichen Pfade.
 
 `Main` startet einen Prozess je Client. `InterlisTextDocumentService` verwaltet offene Dokumente, `InterlisWorkspaceService` die Projektquellen. `AnalysisScheduler` bündelt Änderungen. Veraltete Analysen dürfen weder Diagnosen überschreiben noch Navigation auf einen neuen Dokumentstand übertragen. `RepositoryHostCoordinator` übernimmt den Zugriff auf Modellrepositorien.
 
